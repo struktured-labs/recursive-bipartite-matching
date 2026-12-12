@@ -13,3 +13,6 @@ a.out
 subgame_strategies/
 
 .letta/
+
+# Lean 4 build cache (Lake)
+lean/.lake/
