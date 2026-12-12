@@ -18,7 +18,8 @@ type config = {
 val default_config : config
 
 (** [merge t1 t2] produces a representative tree capturing shared structure.
-    Leaf values are averaged (weighted by subtree probability mass). *)
+    Matched leaves are averaged with equal weights. A leaf merged with a node
+    keeps the node's shape and blends the leaf value into every leaf of the node. *)
 val merge : config:config -> 'a Tree.t -> 'a Tree.t -> 'a Tree.t
 
 (** [merge_weighted ~w1 ~w2 t1 t2] merges with explicit weights.

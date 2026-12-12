@@ -32,9 +32,7 @@ let verify_bounds ?(distance_config = Distance.default_config) graph =
       Float.max acc (Distance.compute_with_config ~config:distance_config
         t cluster.representative))
     in
-    (* The bound: EV error should be <= max_dist
-       (for equal-weight merges, it should be <= diameter/2,
-        but the general bound is <= distance to representative) *)
+    (* Diagnostic only. Leaf-mean gap <= distance is not a theorem. *)
     let passed = Float.( <= ) ev_error (max_dist +. 0.001) in
     (i, ev_error, max_dist, passed))
 

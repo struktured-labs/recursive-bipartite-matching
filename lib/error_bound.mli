@@ -1,15 +1,10 @@
-(** Error bounds for EV graph compression.
+(** Diagnostics for leaf-mean gaps in an EV graph.
 
-    The key theoretical result: the recursive bipartite matching distance
-    directly bounds the EV error introduced by merging game trees.
-
-    For two trees T1, T2 with d(T1, T2) = epsilon:
-    - The merged representative T* has EV within epsilon of both originals
-    - Any strategy computed on T* has exploitability bounded by epsilon
-    - When epsilon = 0, the compression is exact (zero error)
-
-    These bounds are intrinsic to the distance metric — they don't depend
-    on the abstraction method, unlike Kroer & Sandholm's bounds. *)
+    Unweighted leaf-mean EV is not Lipschitz for either the default [`Ev]
+    phantom or the repaired [`Mass] distance: distance 0 can hide a nonzero
+    EV gap when a zero-mass child is unmatched. The [d/2] leaf-mean bound
+    holds only for same-shape, phantom-free alignments. These helpers report
+    the gap; they do not certify exploitability. *)
 
 (** Compute the maximum leaf-level EV error for a single merge.
     Given two trees and their merged representative, returns
@@ -28,9 +23,10 @@ val graph_error_analysis
   :  'a Ev_graph.t
   -> float * float * (int * float) list
 
-(** Verify that the distance-based bound holds: for each cluster,
-    the EV error should be <= distance/2 for equal-weight merges.
-    Returns list of (cluster_index, ev_error, distance_bound, passed). *)
+(** Compare each cluster's leaf-mean gap to its distance to the representative.
+    [passed] means the gap is at most that distance. This is a diagnostic, not
+    the repaired Bellman bound, and it can fail when unmatched children move
+    the leaf mean. Returns (cluster_index, ev_error, distance_bound, passed). *)
 val verify_bounds
   :  ?distance_config:Distance.config
   -> 'a Ev_graph.t

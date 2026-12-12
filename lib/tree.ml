@@ -48,3 +48,15 @@ let ev t =
   match count with
   | 0 -> 0.0
   | n -> sum /. Float.of_int n
+
+let rec leaf_sum = function
+  | Leaf { value; _ } -> value
+  | Node { children; _ } ->
+    List.sum (module Float) children ~f:leaf_sum
+
+(** Absolute leaf mass: [|v|] at a leaf, and the sum of the children otherwise.
+    This is the phantom cost of the repaired distance [Distance.rbmR_config]. *)
+let rec mass = function
+  | Leaf { value; _ } -> Float.abs value
+  | Node { children; _ } ->
+    List.sum (module Float) children ~f:mass

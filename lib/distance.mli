@@ -2,23 +2,32 @@
 
     Computes the distance between two rooted trees by recursively applying
     minimum-cost bipartite matching (Hungarian method) on children at each
-    level. Leaves ground the recursion with payoff difference.
+    level. Leaves ground the recursion with a leaf distance.
 
-    Structural mismatches (one tree has children the other doesn't) incur
-    a phantom penalty proportional to the orphaned subtree's expected value. *)
+    Structural mismatches (one tree has children the other doesn't) incur a
+    phantom penalty. [`Ev] (the historical default) is symmetric and
+    nonnegative but is not a pseudometric. [`Mass] is the repaired distance
+    [rbmR_config]: the phantom cost is absolute leaf mass, equal to the
+    distance to the empty node. *)
 
 (** Configuration for the distance computation *)
 type config = {
-  phantom_penalty : [ `Ev | `Size of float | `Constant of float ];
+  phantom_penalty : [ `Ev | `Size of float | `Constant of float | `Mass ];
   (** How to penalize matching a subtree against a phantom (structural mismatch):
-      - [`Ev]: penalty = |EV(subtree)|, natural for game trees
+      - [`Ev]: penalty = |EV(subtree)|. Not 1-Lipschitz; the triangle inequality fails.
       - [`Size scale]: penalty = scale * size(subtree)
-      - [`Constant c]: penalty = c for any unmatched subtree *)
+      - [`Constant c]: penalty = c for any unmatched subtree
+      - [`Mass]: penalty = absolute leaf mass. With absolute leaf distance this
+        is the repaired pseudometric. *)
   leaf_distance : (float -> float -> float);
   (** Distance between two leaf values. Default: absolute difference. *)
 }
 
 val default_config : config
+
+(** Repaired configuration: [`Mass] phantoms and absolute leaf distance.
+    A leaf [v] against a node costs [|v| + mass(node)]. *)
+val rbmR_config : config
 
 (** [compute t1 t2] returns the recursive bipartite matching distance
     between trees [t1] and [t2] using default configuration. *)
@@ -35,16 +44,22 @@ val compute_with_matching
   -> 'a Tree.t
   -> float * (int * int) list
 
-(** Structural hash of a tree. Captures tree shape and leaf values but
-    ignores labels, so structurally identical subtrees from different
-    deals hash to the same value. *)
+(** Coarse structural fingerprint. Quantizes leaf values and is not injective.
+    Not used as a cache key. *)
 val structural_hash : 'a Tree.t -> int
 
-(** Memoized distance computation. Caches results keyed by
-    (tree1_hash, tree2_hash) for repeated subtree comparisons.
-    Uses structural_hash, so trees with identical structure + leaf values
-    but different labels share cached results. *)
+(** Memoized distance under [default_config]. The cache key is the exact
+    float bits, the unordered tree shape, and the distance configuration.
+    Hash collisions do not alias distinct keys. *)
 val compute_memoized : 'a Tree.t -> 'a Tree.t -> float
+
+(** [compute_memoized_with_config ~config t1 t2]. Distinct phantom penalties
+    and distinct leaf-distance closures do not share cache entries. *)
+val compute_memoized_with_config
+  :  config:config
+  -> 'a Tree.t
+  -> 'a Tree.t
+  -> float
 
 (** Cache management for memoized distance. *)
 module Memo : sig
@@ -60,10 +75,12 @@ module Memo : sig
   val stats : unit -> memo_stats
 end
 
-(** [compute_truncated ~max_depth t1 t2] computes the RBM distance but
-    stops recursing beyond [max_depth]. Subtrees beyond that depth are
-    compared by EV difference only. This gives a LOWER BOUND on the
-    full distance (since we're using a cheaper comparison at depth). *)
+(** [compute_truncated ~max_depth t1 t2] stops recursing at [max_depth].
+
+    With [rbmR_config] (or any [`Mass] phantom) the cutoff is the absolute
+    difference of leaf sums, which is a lower bound on the full repaired
+    distance. With every other phantom the cutoff is [|EV(t1) - EV(t2)|],
+    which is not a lower bound. *)
 val compute_truncated
   :  ?config:config
   -> max_depth:int
@@ -71,11 +88,16 @@ val compute_truncated
   -> 'a Tree.t
   -> float
 
-(** [compute_progressive ~threshold t1 t2] uses progressive deepening:
-    starts with depth 2, checks if distance > threshold. If yes, returns
-    immediately. Otherwise deepens to depth 4, then full computation.
-    Returns (distance, depth_used) where depth_used is 2, 4, or max_int
-    for full computation. *)
+(** [compute_progressive ~threshold t1 t2] deepens a sound truncation.
+
+    For [`Mass] phantoms, depth 2 and then depth 4 are leaf-sum lower bounds.
+    If a lower bound already exceeds [threshold], the function returns that
+    bound and the depth that produced it ([2] or [4]). The returned number is
+    then a lower bound, not always the exact distance. Otherwise it returns
+    the exact distance and [Int.max_value].
+
+    For every other phantom the truncation is not a lower bound, so the
+    function returns the exact distance and [Int.max_value]. *)
 val compute_progressive
   :  ?config:config
   -> threshold:float
