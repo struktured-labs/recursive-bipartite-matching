@@ -5,10 +5,10 @@
     captures the opponent's response distribution (fold/call/raise) and
     the resulting showdown values.
 
-    These subtrees are compatible with {!Distance.compute} — two bet sizes
-    whose response subtrees have small RBM distance can be merged with
-    bounded EV error (Theorem 9.2 applies identically to action merging
-    as to state merging). *)
+    These subtrees are compatible with {!Distance.compute}. A small repaired
+    distance ([Distance.rbmR_config]) bounds Bellman value error. It does not
+    by itself bound unweighted leaf-mean EV, and it is not an exploitability
+    theorem. *)
 
 (** Build a response subtree for a specific bet size at a given game state.
 

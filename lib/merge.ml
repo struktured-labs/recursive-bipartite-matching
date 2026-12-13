@@ -22,11 +22,18 @@ let rec merge_impl ~config ~w1 ~w2 (t1 : 'a t) (t2 : 'a t) : 'a t =
   match t1, t2 with
   | Leaf { value = v1; label }, Leaf { value = v2; _ } ->
     Leaf { value = merge_leaves ~w1 ~w2 v1 v2; label }
-  | Leaf _, Node { label; _ } ->
-    (* Leaf vs node: use the node's structure with blended values *)
-    Tree.map_label t2 ~f:(fun _ -> label)
-  | Node { label; _ }, Leaf _ ->
-    Tree.map_label t1 ~f:(fun _ -> label)
+  | Leaf { value = v; label }, Node _ ->
+    (* Keep the node's shape. Blend the scalar leaf into every leaf so the
+       merged leaf-mean is the weighted average of [v] and the node's EV. *)
+    let blended =
+      Tree.map_values t2 ~f:(fun w -> merge_leaves ~w1:w2 ~w2:w1 w v)
+    in
+    Tree.map_label blended ~f:(fun _ -> label)
+  | Node { label; _ }, Leaf { value = v; _ } ->
+    let blended =
+      Tree.map_values t1 ~f:(fun w -> merge_leaves ~w1 ~w2 w v)
+    in
+    Tree.map_label blended ~f:(fun _ -> label)
   | Node { children = c1; label }, Node { children = c2; _ } ->
     let _, matching =
       Distance.compute_with_matching ~config:config.distance_config t1 t2

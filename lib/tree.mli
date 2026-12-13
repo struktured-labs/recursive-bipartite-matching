@@ -29,5 +29,12 @@ val map_values : 'a t -> f:(float -> float) -> 'a t
 (** Fold over all leaf values *)
 val fold_leaves : _ t -> init:'b -> f:('b -> float -> 'b) -> 'b
 
-(** Expected value: average of all leaf values *)
+(** Expected value: average of all leaf values. Empty nodes have EV [0]. *)
 val ev : _ t -> float
+
+(** Sum of leaf values. Empty nodes sum to [0]. *)
+val leaf_sum : _ t -> float
+
+(** Absolute leaf mass: [|v|] at a leaf and the sum of child masses at a node.
+    Equals the repaired distance from the tree to the empty node. *)
+val mass : _ t -> float

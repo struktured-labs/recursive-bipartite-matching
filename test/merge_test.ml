@@ -254,3 +254,52 @@ let%test_unit "merge_drop_equal_children" =
   let merged = Merge.merge ~config t1 t2 in
   (* Equal number of children, so all match. Drop doesn't remove any. *)
   [%test_eq: int] (num_children merged) 2
+
+(* ---- Leaf vs node blends values instead of keeping the node ---- *)
+let%test_unit "merge_leaf_vs_node_blends_values" =
+  let config = Merge.default_config in
+  let leaf = Tree.leaf ~label:"l" ~value:10.0 in
+  let node =
+    Tree.node ~label:"n" ~children:[
+      Tree.leaf ~label:"z" ~value:0.0;
+    ]
+  in
+  let merged = Merge.merge ~config leaf node in
+  (* Equal weights: the node's leaf becomes (0 + 10) / 2 = 5, not 0. *)
+  (match merged with
+   | Tree.Node { children = [ Tree.Leaf { value; _ } ]; _ } ->
+     assert (float_eq value 5.0)
+   | _ -> failwith "expected a node with one blended leaf");
+  assert (float_eq (Tree.ev merged) 5.0)
+
+let%test_unit "merge_node_vs_leaf_blends_values" =
+  let config = Merge.default_config in
+  let node =
+    Tree.node ~label:"n" ~children:[
+      Tree.leaf ~label:"a" ~value:0.0;
+      Tree.leaf ~label:"b" ~value:4.0;
+    ]
+  in
+  let leaf = Tree.leaf ~label:"l" ~value:10.0 in
+  let merged = Merge.merge ~config node leaf in
+  (* Each leaf blends with 10: 5 and 7. EV = 6 = (2 + 10) / 2. *)
+  assert (float_eq (Tree.ev merged) 6.0);
+  (match merged with
+   | Tree.Node { children; _ } ->
+     [%test_eq: int] (List.length children) 2
+   | Tree.Leaf _ -> failwith "expected node")
+
+let%test_unit "merge_leaf_vs_node_weighted" =
+  let config = Merge.default_config in
+  let leaf = Tree.leaf ~label:"l" ~value:10.0 in
+  let node =
+    Tree.node ~label:"n" ~children:[
+      Tree.leaf ~label:"z" ~value:0.0;
+    ]
+  in
+  let merged = Merge.merge_weighted ~config ~w1:3.0 ~w2:1.0 leaf node in
+  (* (w_node * 0 + w_leaf * 10) / 4 = 7.5 *)
+  (match merged with
+   | Tree.Node { children = [ Tree.Leaf { value; _ } ]; _ } ->
+     assert (float_eq value 7.5)
+   | _ -> failwith "expected a node with one blended leaf")
