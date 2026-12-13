@@ -9,3 +9,5 @@ import RBM.MatchingMore
 import RBM.Definiteness
 import RBM.ValueBound
 import RBM.Hierarchy
+import RBM.Hausdorff
+import RBM.Wasserstein

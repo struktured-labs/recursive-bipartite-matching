@@ -71,6 +71,32 @@ drawing are different actions is a loss for RBM. The distance helps in
 the small decision problems where the scalar value is not enough, the
 ground cost is in decision units, and competing actions do not look
 alike as trees.
+
+Two further distances are checked in the same Lean development, still
+with no \texttt{sorry} and the same three axioms. On node-labeled
+trees, $\mathrm{rbmH}$ compares chance nodes by the repaired padded
+matching and decision nodes by Hausdorff distance against an outside
+option of $0$. Duplicating an action is free
+(\texttt{rbmH\_vs\_rbmR\_dup}): $k{+}1$ copies of a leaf cost $0$ under
+$\mathrm{rbmH}$ and $k$ under $\mathrm{rbmR}$. $\mathrm{rbmH}$ is a
+pseudometric, its Bellman value is $1$-Lipschitz, and the depth-3 pair
+stays separated. On Mini-Bridge the chance phantom fails in the other
+direction. One-to-one matching charges a sure win against a sure win
+more than a win against a loss, and Spearman correlation with
+$|\Delta V|$ is negative for both $\mathrm{rbmR}$ and $\mathrm{rbmH}$.
+$\mathrm{rbmW}$ keeps Hausdorff distance on nonempty decision sets and
+replaces the chance phantom by exact Kantorovich $W_1$ on normalized
+weights, with Dirac lifting on mixed pairs. On valid trees, for every
+combination of node kinds, it is a pseudometric; the triangle
+inequality is the discrete gluing lemma for $W_1$. Values are $1$-Lipschitz, a
+constant-leaf tree collapses to that leaf, splitting a chance atom is
+free, and deleting a strictly dominated action preserves the node's
+value. On the same deals the correlation turns positive ($0.323$ on
+MB12 and $0.183$ on MB16). The variant that first drops dominated
+decisions, which needs exact subtree values, reaches Spearman $0.952$
+and $0.954$, zero false zeros, zero Lipschitz violations, and median
+tightness $1.000$. Solve-free bound pruning recovers Spearman $0.841$
+on the shallower game and $0.587$ on the deeper one.
 \end{abstract}
 
 \section{Introduction}
@@ -142,6 +168,12 @@ conditions under which the tree distance does cut regret, including a
 two-step problem whose conditional structure is invisible to every
 terminal moment and whose regret drops by about $42\%$, with a
 marginal-only control that does not.
+
+Section~\ref{sec:labeled} carries the same program onto node-labeled
+trees. $\mathrm{rbmH}$ treats a decision node as a set of actions.
+$\mathrm{rbmW}$ treats a chance node as a probability distribution and
+compares it by Kantorovich $W_1$. Section~\ref{sec:minibridge} measures
+both on Mini-Bridge.
 
 \section{The distance}
 \label{sec:rbm}
@@ -292,7 +324,7 @@ takes the worst child or the same outside option. Write $V_{\mathrm{ops}}$
 for the resulting value.
 
 \begin{theorem}[Value Lipschitz]
-\label{thm:lip}
+\label{thm:lip}\leavevmode\newline
 For every schedule and every depth,
 $|V(T_1)-V(T_2)|\le\mathrm{rbmR}(T_1,T_2)$.
 \end{theorem}
@@ -341,7 +373,7 @@ hypothesis only on the smaller side; the larger side's dropped children
 change its leaf-mean, so the claim for both trees does not follow.
 
 \begin{remark}[Two counterexamples to the unscoped claim]
-\label{rem:fail}
+\label{rem:fail}\leavevmode\newline
 \texttt{rbmR\_merge\_bound\_fails}: $\mathrm{rbmR}(S_1,S_2)=0$ because
 the extra branch has mass zero, but the leaf-means are $10$ and $5$.
 No merged value is within $0$ of both.
@@ -748,6 +780,470 @@ a stock-out penalty and a queue-dependent remaining-time tree; again
 the claim to test is that (A)--(C) hold in the measured process, not
 that a physical invariant guarantees a win. None of these has been run.
 
+\section{Node-labeled distances}
+\label{sec:labeled}
+
+$\mathrm{rbmR}$ carries no node kind. A depth schedule has to be supplied
+from outside, and every internal node is the same padded matching. This
+section puts the kind on the node. Chance nodes stay a transport
+problem. Decision nodes become a set of options. The two distances below
+are what that split becomes, and both are checked in
+\texttt{lean/RBM/Hausdorff.lean} and \texttt{lean/RBM/Wasserstein.lean}.
+
+\subsection{Hausdorff on decision nodes}
+\label{sec:rbmH}
+
+\begin{definition}[Node-labeled Hausdorff RBM, $\mathrm{rbmH}$]
+\label{def:rbmH}
+An L-tree is a leaf $v\in\R$, a chance node, or a decision node
+$\mathrm{maxN}$. Write $\mathrm{normH}(\mathrm{Leaf}\,v)=|v|$, let a
+chance node sum $\mathrm{normH}$ over its children, and let a decision
+node take the maximum of $0$ and the children's norms. The value $V$ is
+the same recursion on the leaf values, so a decision takes the best
+child or the outside option $0$. Leaves compare by $|v-w|$. Nodes of
+different kinds compare by the sum of their norms. Two chance nodes
+compare by the padded matching of Definition~\ref{def:rbmR}, with
+phantom cost $\mathrm{normH}$. Two decision nodes compare by the
+Hausdorff distance of their children after each side is augmented by
+the outside option: that option against a child $c$ costs
+$\mathrm{normH}(c)$, and the two copies of the option cost $0$.
+\end{definition}
+
+The outside option is why an empty decision is the leaf $0$, and why
+writing the leaf $0$ down as an extra action does not move the distance
+(\texttt{rbmH\_maxN\_nil\_leaf\_zero}, \texttt{rbmH\_maxN\_leaf\_zero}).
+
+\begin{theorem}[$\mathrm{rbmH}$ is a pseudometric]
+\label{thm:rbmH-pseudo}
+$\mathrm{rbmH}$ is nonnegative, symmetric, and zero on the diagonal, and
+it satisfies the triangle inequality on every triple of L-trees.
+\end{theorem}
+
+This is \texttt{rbmH\_pseudometric}.
+
+The decision step uses the augmented Hausdorff triangle
+\texttt{hausMin\_triangle}.
+The chance step reuses the padded-matching triangle.
+Different kinds route through the norm, which is $1$-Lipschitz
+for $\mathrm{rbmH}$.
+One norm lemma is \texttt{normH\_le\_rbmH\_add}.
+The other is \texttt{rbmH\_le\_normH}.
+
+\begin{theorem}[Decision nodes are sets]
+\label{thm:rbmH-dup}
+For every natural number $k$, $k{+}1$ copies of $\mathrm{Leaf}\,1$ under
+a decision node are at $\mathrm{rbmH}$-distance $0$ from one copy, while
+the same lists under $\mathrm{rbmR}$ are at distance $k$.
+\end{theorem}
+
+This is \texttt{rbmH\_vs\_rbmR\_dup}, from
+\texttt{rbmH\_maxN\_replicate} and \texttt{rbmR\_replicate}. Membership
+is enough: two decision nodes that offer the same set of options, in
+any order and with any positive multiplicities, are at distance $0$
+(\texttt{rbmH\_maxN\_eq\_zero\_of\_mem}, \texttt{rbmH\_maxN\_dup},
+\texttt{rbmH\_maxN\_perm}). The additive matching cannot do this. Each
+extra copy is a child that the phantom must pay for, and the leaf-sum
+Lipschitz bound makes the payment exact.
+
+\begin{theorem}[Value Lipschitz for $\mathrm{rbmH}$]
+\label{thm:rbmH-lip}
+For every pair of L-trees, $|V(s)-V(t)|\le\mathrm{rbmH}(s,t)$. If both
+are within $\varepsilon$ of a representative, each is within
+$\varepsilon$ of the representative's value, and the two values differ
+by at most $2\varepsilon$.
+\end{theorem}
+
+These are \texttt{rbmH\_val\_lip} and
+\texttt{rbmH\_abstraction\_value\_error}. The value is the node-labeled
+Bellman operator, not a depth schedule. Theorem~\ref{thm:lip} remains
+the schedule statement for $\mathrm{rbmR}$.
+
+\begin{theorem}[Depth three for $\mathrm{rbmH}$]
+\label{thm:rbmH-depth}
+Let $U_1^H$ and $U_2^H$ be the L-trees obtained by labeling the nodes of
+$U_1$ and $U_2$ in Theorem~\ref{thm:depth3} as chance, chance, then
+decision. Forgetting the labels recovers $U_1$ and $U_2$. Terminal EMD
+is $0$, one-step potential-aware EMD is $0$, the leaf-means agree,
+$V(U_1^H)=4$, $V(U_2^H)=2$, and $\mathrm{rbmH}(U_1^H,U_2^H)\ge 4$. The
+inner pair satisfies $\mathrm{rbmH}(T_1^H,T_2^H)\ge 2$.
+\end{theorem}
+
+This is \texttt{depth3\_separation\_rbmH} together with
+\texttt{rbmH\_T1H\_T2H}. The lower bounds are what Lean proves. A Rust
+evaluation of the same pair reports $\mathrm{rbmH}=8$ on
+$(U_1,U_2)$ and $4$ on $(T_1,T_2)$, and $4$ and $2$ after the
+implementation's Bellman prune. Those four numbers are measurements.
+They sit above the checked bounds, and the Bellman-pruned figures equal
+the value gap.
+
+The chance step of $\mathrm{rbmH}$ is still a one-to-one matching. An
+unmatched child pays its norm, and the norm grows with the magnitude of
+the subtree. Two trees that are both sure wins can therefore be far
+apart, because their conditional partitions need not line up, while a
+win and a loss can look closer. Section~\ref{sec:minibridge} is that
+failure on Mini-Bridge. Hausdorff pruning of dominated decisions does
+not remove it: the charge is at the chance nodes.
+
+\subsection{Wasserstein on chance nodes}
+\label{sec:rbmW}
+
+\begin{definition}[Recursive Wasserstein--Hausdorff distance, $\mathrm{rbmW}$]
+\label{def:rbmW}
+A P-tree is a leaf, a chance node whose children carry real weights, or
+a decision node over a list of children. It is \emph{valid} when every
+chance weight is nonnegative, the weights at a chance node sum to $1$,
+and every decision node has at least one child. The value is the leaf,
+the expectation at a chance node, and the maximum of the children at a
+decision node. $\mathrm{rbmW}$ compares
+leaves by $|v-w|$, chance nodes by the Kantorovich distance $W_1$ of
+their weight vectors with ground cost $\mathrm{rbmW}$, and decision
+nodes by the Hausdorff distance of the two child sets. A node that is
+not a chance node is the Dirac mass on itself, and a node that is not a
+decision node is the singleton list of itself. Thus every valid pair is
+a $W_1$ cost of the lifted distributions, and every pair in which
+neither node is chance is a Hausdorff cost of the option sets.
+\end{definition}
+
+$W_1(p,q;C)$ is the infimum of $\sum_{ij}\pi_{ij}C_{ij}$ over couplings
+$\pi$ of the probability vectors $p$ and $q$. The two lifting statements
+are \texttt{rbmW\_eq\_WL} and \texttt{rbmW\_eq\_HL}. Mass splits.
+Nothing in the chance step pays a phantom equal to a norm.
+
+\begin{lemma}[Discrete gluing]
+\label{lem:glue}
+Let $p,q,r$ be probability vectors, let $C\ge 0$, and suppose
+$C_{ik}\le A_{ij}+B_{jk}$ for every index. Then
+$W_1(p,r;C)\le W_1(p,q;A)+W_1(q,r;B)$.
+\end{lemma}
+
+This is \texttt{w1\_triangle}. The coupling of $p$ with $r$ is the
+gluing of a coupling of $p$ with $q$ and a coupling of $q$ with $r$
+(\texttt{glue\_isCoupling}, \texttt{glue\_cost}).
+
+\begin{theorem}[$\mathrm{rbmW}$ is a pseudometric on valid trees]
+\label{thm:rbmW-pseudo}
+On valid P-trees, $\mathrm{rbmW}$ is nonnegative and zero on the
+diagonal, and it satisfies the triangle inequality. It is symmetric on
+all P-trees, valid or not. The triangle inequality holds for every
+combination of leaf, chance, and decision nodes.
+\end{theorem}
+
+This is \texttt{rbmW\_pseudometric}. The proof is Lemma~\ref{lem:glue}
+at chance nodes, the Hausdorff triangle at decision nodes, and the
+absolute-value triangle at leaves, with the Dirac and singleton
+liftings moving a mixed pair into one of those three cases.
+
+\begin{theorem}[Value Lipschitz for $\mathrm{rbmW}$]
+\label{thm:rbmW-lip}
+If $a$ and $b$ are valid, then $|V(a)-V(b)|\le\mathrm{rbmW}(a,b)$. If
+every tree in a set $S$ of valid trees lies within $\varepsilon$ of some
+valid representative, then each member has a representative within
+$\varepsilon$ in value.
+\end{theorem}
+
+These are \texttt{rbmW\_val\_lip} and
+\texttt{rbmW\_abstraction\_value\_error}. The abstraction statement is
+an $\varepsilon$-cover, one representative per tree.
+
+\begin{theorem}[Constant trees, duplicates, splits, pruning]
+\label{thm:rbmW-inv}
+Let $T$ be valid. If every leaf of $T$ equals $v$, then
+$\mathrm{rbmW}(T,\mathrm{Leaf}\,v)=0$ and $V(T)=v$. Duplicating a child
+of a valid decision node costs $0$. Replacing a chance atom of weight
+$p+q$ on a subtree $T$, with $p,q\ge 0$, by two atoms of weights $p$ and
+$q$ on $T$ costs $0$. If a decision node is nonempty and functions
+$\mathrm{lb},\mathrm{ub}$ satisfy $\mathrm{lb}(c)\le V(c)\le\mathrm{ub}(c)$
+on its children, then the children $c$ for which no sibling $c'$ has
+$\mathrm{ub}(c)<\mathrm{lb}(c')$ still form a nonempty node, and that
+node has the same value.
+\end{theorem}
+
+The collapse is \texttt{rbmW\_sure\_val\_collapse}.
+The value consequence is \texttt{pval\_of\_allLeaves}.
+
+The duplicate is \texttt{rbmW\_max\_dup\_zero}.
+The split is \texttt{rbmW\_chance\_split\_zero}.
+The prune is \texttt{rbmW\_boundprune\_sound}.
+
+The pruning statement preserves the
+value of that node. It does not say that the distance to a third tree
+is unchanged. Two sure-constant trees of the same leaf are at distance
+$0$ from each other by this theorem and
+Theorem~\ref{thm:rbmW-pseudo}, once both trees are valid.
+
+\begin{theorem}[Depth three for $\mathrm{rbmW}$]
+\label{thm:rbmW-depth}
+Let $U_1^W$ and $U_2^W$ be the valid P-trees with uniform weights $1/2$
+whose decisions are $\max(1,-1)$ against $\max(1,1)$ and $\max(-1,-1)$,
+nested once more under a uniform chance node, with leaves $\pm 1$. Then
+$V(U_1^W)=1$, $V(U_2^W)=0$, and $\mathrm{rbmW}(U_1^W,U_2^W)\ge 1$.
+\end{theorem}
+
+This is \texttt{depth3\_separation\_rbmW}. The distance lower bound is
+the value gap through Theorem~\ref{thm:rbmW-lip}, not a separate
+matching witness. The definitions give the two trees the same leaf
+multiset. A Rust evaluation of this normalized pair reports
+$\mathrm{rbmW}=2$ on both the inner pair and the outer pair, and
+$\mathrm{rbmW}$-bellman $=1$, equal to $|\Delta V|$. Lean proves the
+lower bound $1$.
+
+\subsection{Mini-Bridge}
+\label{sec:minibridge}
+
+Mini-Bridge is a generic trick-taking game, used as a test of
+decision and observation trees, with no card abstraction. MB12 is $2$
+suits by $6$ ranks, $3$ cards a hand, $3$ tricks, and $20$ hidden
+worlds: $2{,}000$ deals were generated and the first $600$ were scored,
+which is $179{,}700$ pairs. MB16 is $2$ suits by $8$ ranks, $4$ cards a
+hand, $4$ tricks, and $70$ hidden worlds: $600$ deals were generated and
+the first $300$ were scored, which is $44{,}850$ pairs. There are no
+trumps, and a player must follow suit. Declarer controls North and
+South and leads the first trick. Defenders see every card and choose
+uniformly among the cards that minimize declarer's tricks. The target
+is the double-dummy par, the largest $t$ that declarer makes in at
+least half of the worlds. The payoff is $1$ when declarer makes the
+target and $0$ otherwise. Declarer nodes are decisions. Hidden worlds
+and defender cards are chance nodes. A leaf stores reach probability
+times payoff.
+
+The reported trees are put into a canonical alternating form by
+value-preserving steps only: flatten nodes of the same kind, collapse
+singletons, drop duplicate decision children, and prune zero-mass
+subtrees. Duplicate actions are already gone before the distance runs,
+so Theorem~\ref{thm:rbmH-dup} is not what this benchmark is stressing.
+The $\mathrm{rbmW}$ trees were rebuilt from the same deals as normalized
+probability trees. Their values match the stored double-dummy values
+within $3\times 10^{-12}$. Move regret uses the first $200$ MB12 deals
+and the first $100$ MB16 deals. Spearman correlation is between the
+distance and $|\Delta V|$ on all scored pairs. A false zero is a pair
+at distance $0$ whose values differ; the tables give the wrong-zero
+count over the number of pairs at distance $0$.
+
+\begin{table}[H]
+\centering
+\caption{Mini-Bridge rank correlation and false zeros. $\mathrm{rbmR}$,
+$\mathrm{rbmH}$, and the four baselines are the $13$ December $2026$
+$\mathrm{rbmH}$ report. The $\mathrm{rbmW}$ rows are the $\mathrm{rbmW}$
+report on the same deals. Baseline cells are repeated unchanged in the
+later reports. Spearman is with $|\Delta V|$.}
+\label{tab:mb-spearman}
+\begingroup
+\setlength{\tabcolsep}{4pt}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+& \multicolumn{2}{c}{Spearman} & \multicolumn{2}{c}{false zeros} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Distance & MB12 & MB16 & MB12 & MB16 \\
+\midrule
+$\mathrm{rbmR}$ & $-0.142$ & $-0.204$ & $0/3{,}288$ & $0/33$ \\
+$\mathrm{rbmH}$ & $-0.217$ & $-0.395$ & $0/3{,}288$ & $0/33$ \\
+$\mathrm{rbmH}$-bellman & $-0.240$ & $-0.470$ & $0/3{,}904$ & $0/38$ \\
+$\mathrm{rbmW}$ & $0.323$ & $0.183$ & $0/3{,}575$ & $0/29$ \\
+$\mathrm{rbmW}$, mix rule H & $0.299$ & $0.181$ & $0/3{,}575$ & $0/30$ \\
+$\mathrm{rbmW}$-bellman & $0.952$ & $0.954$ & $0/57{,}796$ & $0/7{,}420$ \\
+PIMC $|\Delta V|$ & $0.970$ & $0.969$ & $568/60{,}592$ & $548/8{,}170$ \\
+DD-histogram EMD & $0.950$ & $0.943$ & $3{,}103/61{,}871$ & $765/8{,}365$ \\
+$1$-step PA-EMD & $0.686$ & $0.640$ & $1/8{,}711$ & $0/759$ \\
+leaf-multiset EMD & $0.275$ & $0.168$ & $2{,}764/6{,}306$ & $89/143$ \\
+oracle $|\Delta V|$ & $1.000$ & $1.000$ & $0/60{,}733$ & $0/7{,}732$ \\
+\bottomrule
+\end{tabular}
+\endgroup
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Mini-Bridge, $k{=}20$ mean absolute value error, $k{=}20$ move
+regret on all deals and on the strategy-fusion subset, and median
+$|\Delta V|/d$. Sources as in Table~\ref{tab:mb-spearman}. Every
+$\mathrm{rbm}$ row has $0$ recorded value-Lipschitz violations. The
+$\mathrm{rbmH}$ report's largest excess over the bound is
+$5.6\times 10^{-11}$ on MB12 and $2.1\times 10^{-9}$ on MB16.}
+\label{tab:mb-error}
+\begingroup
+\setlength{\tabcolsep}{3.5pt}
+\small
+\begin{tabular}{lrrrrrr}
+\toprule
+& \multicolumn{2}{c}{$k{=}20$ mean} & \multicolumn{2}{c}{regret all/fusion} & \multicolumn{2}{c}{median $|\Delta V|/d$} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+Distance & MB12 & MB16 & MB12 & MB16 & MB12 & MB16 \\
+\midrule
+$\mathrm{rbmR}$ & $0.113$ & $0.447$ & $0.015/0.077$ & $0.082/0.137$ & $0.113$ & $0.047$ \\
+$\mathrm{rbmH}$ & $0.170$ & $0.459$ & $0.022/0.072$ & $0.069/0.100$ & $0.261$ & $0.273$ \\
+$\mathrm{rbmH}$-bellman & $0.175$ & $0.393$ & $0.022/0.065$ & $0.072/0.095$ & $0.250$ & $0.247$ \\
+$\mathrm{rbmW}$ & $0.045$ & $0.101$ & $0.007/0.019$ & $0.011/0.018$ & $0.375$ & $0.400$ \\
+$\mathrm{rbmW}$, mix H & $0.044$ & $0.101$ & $0.007/0.031$ & $0.008/0.006$ & $0.375$ & $0.400$ \\
+$\mathrm{rbmW}$-bellman & $0.012$ & $0.030$ & $0.001/0.001$ & $0.005/0.009$ & $1.000$ & $1.000$ \\
+PIMC $|\Delta V|$ & $0.005$ & $0.023$ & $0.000/0.001$ & $0.005/0.012$ & --- & --- \\
+DD-histogram EMD & $0.014$ & $0.031$ & $0.000/0.001$ & $0.005/0.012$ & --- & --- \\
+$1$-step PA-EMD & $0.024$ & $0.059$ & $0.000/0.000$ & $0.005/0.012$ & --- & --- \\
+leaf-multiset EMD & $0.227$ & $0.237$ & $0.075/0.005$ & $0.093/0.114$ & --- & --- \\
+oracle $|\Delta V|$ & $0.000$ & $0.005$ & $0.000/0.000$ & $0.000/0.000$ & --- & --- \\
+\bottomrule
+\end{tabular}
+\endgroup
+\end{table}
+
+$\mathrm{rbmR}$ and $\mathrm{rbmH}$ correlate negatively with
+$|\Delta V|$ on both games. The zeros they do report are not false: the
+$\mathrm{rbmH}$ report records max $|\Delta V|=0.000$ on every zero of
+those rows. The ranking failure is the positive distances. On MB12,
+$56\%$ of states have $V=1$. On pairs where both states have $V=1$, mean
+$\mathrm{rbmH}$ is $1.29$, and $73\%$ of those pairs lie above $1$. On
+win-versus-loss pairs the mean is $1.00$. Spearman correlation of
+$\mathrm{rbmH}$ with $V_1+V_2$ is $0.50$. The distance tracks total
+value. The report's diagnosis is the chance step: observation partitions
+differ across deals and do not line up, so the matching pays phantom
+costs that grow with total value. Bellman pruning, which keeps only
+value-optimal children, moves Spearman from $-0.217$ to $-0.240$ on
+MB12 and from $-0.395$ to $-0.470$ on MB16. The report's bound-pruned rows
+match those two Spearman figures. On MB16 their $k{=}20$ regret is
+$0.076/0.107$, against $0.072/0.095$ for the bellman row. Dominated
+decisions are not the driver. On deals $35$ and $177$ the stored value gap is
+$0.10000000000000009$. PIMC and the double-dummy histogram both return
+$0$. The same pair is at $\mathrm{rbmR}$ distance $1.5$, $\mathrm{rbmH}$
+distance $0.483333333336$, $\mathrm{rbmW}$ distance $0.35$, and
+$\mathrm{rbmW}$-bellman distance $0.1$.
+
+$\mathrm{rbmW}$ flips the sign, to $0.323$ and $0.183$. That is a weak
+positive correlation. Mean distance falls from $2.458$ for $\mathrm{rbmR}$
+and $1.051$ for $\mathrm{rbmH}$ to $0.753$ for $\mathrm{rbmW}$ on MB12,
+and median tightness rises from $0.113$ and $0.261$ to $0.375$. The
+variant that keeps only value-optimal decision children,
+$\mathrm{rbmW}$-bellman, is a different point on the same curve.
+Spearman is $0.952$ and $0.954$. Pearson correlation is $0.979$ and
+$0.966$, and fusion Pearson is $0.674$ and $0.710$. False zeros are $0$
+out of $57{,}796$ pairs on MB12 and $0$ out of $7{,}420$ on MB16, against
+$568$ and $548$ for PIMC and $3{,}103$ and $765$ for the double-dummy
+histogram. Value-Lipschitz violations are $0$. Median $|\Delta V|/d$ is
+$1.000$ on both games, so the bound of Theorem~\ref{thm:rbmW-lip} is
+tight at the median. The $k{=}20$ maxima for this row are $0.250$ and
+$0.229$.
+
+PIMC and $\mathrm{rbmW}$-bellman split the columns. PIMC's Spearman is higher ($0.970$
+and $0.969$), and its $k{=}20$ mean error is lower ($0.005$ and
+$0.023$, against $0.012$ and $0.030$). One-step potential-aware EMD has
+MB12 fusion regret $0.000$, against $0.001$ for $\mathrm{rbmW}$-bellman.
+What $\mathrm{rbmW}$-bellman adds is the Lipschitz certificate: no false
+zero, no violation, and median ratio $1$. On MB16 its fusion regret is
+$0.009$, against PIMC's $0.012$. All-deals regret on MB16 is $0.005$ for
+both. On MB12, PIMC's all-deals regret is $0.000$ and bellman's is
+$0.001$. The mixed-kind Hausdorff rule (``mix rule H'') stays near
+unpruned $\mathrm{rbmW}$ on Spearman ($0.299$ and $0.181$). Its MB16
+fusion regret is $0.006$, which is lower than bellman's $0.009$, at a
+correlation of $0.181$.
+
+$\mathrm{rbmW}$-bellman needs the exact value of every subtree before it
+can drop a dominated decision. A randomized self-test of the Rust
+solver, $20{,}000$ triples, mixed and alternating trees, with and
+without that prune, reports $0$ triangle violations and $0$ Lipschitz
+violations beyond $5\times 10^{-16}$, and the transport solver matches
+the one-dimensional closed form within $3\times 10^{-16}$. The same
+self-test reports a $0.25$ Lipschitz violation for $\mathrm{rbmR}$ on
+random trees whose node kinds are mixed rather than fixed by a depth
+schedule. That example sits outside Theorem~\ref{thm:lip}.
+
+\begin{table}[H]
+\centering
+\caption{Solve-free bound pruning of $\mathrm{rbmW}$, from the
+bound-pruning report. A decision child is deleted when its upper bound
+is below a sibling's best lower bound, at tolerance $10^{-9}$.
+$d_1$ and $d_2$ read at most one or two plies, and any non-leaf beyond
+that counts as $[0,1]$. $\mathrm{pimc}$ uses the posterior-weighted
+double-dummy indicator and does not solve the tree. $\mathrm{policyLB}$
+evaluates the PIMC policy on the whole subtree.}
+\label{tab:mb-prune}
+\begingroup
+\setlength{\tabcolsep}{4pt}
+\small
+\begin{tabular}{lcccc}
+\toprule
+& \multicolumn{2}{c}{Spearman all/fusion} & \multicolumn{2}{c}{$k{=}20$ mean} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Variant & MB12 & MB16 & MB12 & MB16 \\
+\midrule
+$\mathrm{rbmW}$ & $0.323/0.218$ & $0.183/0.377$ & $0.045$ & $0.101$ \\
+bellman (needs a solve) & $0.952/0.599$ & $0.954/0.600$ & $0.012$ & $0.030$ \\
+bp-$d_1$ & $0.493/0.139$ & $0.360/0.347$ & $0.031$ & $0.082$ \\
+bp-$d_2$ & $0.826/0.296$ & $0.528/0.306$ & $0.023$ & $0.057$ \\
+bp-pimc & $0.496/0.143$ & $0.370/0.348$ & $0.027$ & $0.085$ \\
+bp-pimc-$d_2$ & $0.841/0.272$ & $0.587/0.326$ & $0.016$ & $0.059$ \\
+bp-pimc-$d_2$+policyLB & $0.952/0.595$ & $0.951/0.567$ & $0.013$ & $0.030$ \\
+\bottomrule
+\end{tabular}
+\endgroup
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{The same prune, continued: $k{=}20$ regret, median tightness,
+and false zeros. Every row has $0$ value-Lipschitz violations. Scientific
+cells of the unpruned and bellman rows agree with
+Table~\ref{tab:mb-error}. Per-pair times do not: the $\mathrm{rbmW}$
+report records $148.989\,\mu\mathrm{s}$ on MB16 and the pruning report
+records $135.695\,\mu\mathrm{s}$ for the same row. Times are omitted.}
+\label{tab:mb-prune-rest}
+\begingroup
+\setlength{\tabcolsep}{3pt}
+\footnotesize
+\begin{tabular}{lrrrrrr}
+\toprule
+& \multicolumn{2}{c}{regret all/fusion} & \multicolumn{2}{c}{median $|\Delta V|/d$} & \multicolumn{2}{c}{false zeros} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+Variant & MB12 & MB16 & MB12 & MB16 & MB12 & MB16 \\
+\midrule
+$\mathrm{rbmW}$ & $0.007/0.019$ & $0.011/0.018$ & $0.375$ & $0.400$ & $0/3{,}575$ & $0/29$ \\
+bellman & $0.001/0.001$ & $0.005/0.009$ & $1.000$ & $1.000$ & $0/57{,}796$ & $0/7{,}420$ \\
+bp-$d_1$ & $0.004/0.022$ & $0.011/0.017$ & $0.500$ & $0.473$ & $0/23{,}619$ & $0/804$ \\
+bp-$d_2$ & $0.001/0.003$ & $0.005/0.007$ & $0.875$ & $0.557$ & $0/50{,}440$ & $0/1{,}985$ \\
+bp-pimc & $0.001/0.008$ & $0.012/0.023$ & $0.500$ & $0.478$ & $0/25{,}147$ & $0/1{,}059$ \\
+bp-pimc-$d_2$ & $0.001/0.006$ & $0.004/0.008$ & $1.000$ & $0.582$ & $0/55{,}371$ & $0/2{,}958$ \\
++policyLB & $0.001/0.003$ & $0.006/0.007$ & $1.000$ & $1.000$ & $0/57{,}789$ & $0/7{,}177$ \\
+\bottomrule
+\end{tabular}
+\endgroup
+\end{table}
+
+Theorem~\ref{thm:rbmW-inv} says that a sound bound, one that really
+brackets the child value, can delete a strictly dominated child without
+changing the node's value. The implementation checks that hypothesis
+and then does not use it as an input: every bound brackets the exact
+value ($0$ violations), and after pruning the value is unchanged at
+every node of the DAG (maximum change $0$). That check is a
+verification. The prune itself sees only the bounds.
+
+On MB12 the solve-free rule bp-pimc-$d_2$ reaches Spearman $0.841$,
+$k{=}20$ mean error $0.016$, and $k{=}20$ maximum $0.300$. Fusion
+Spearman is $0.272$. On MB16 the same rule falls to Spearman $0.587$,
+fusion Spearman $0.326$, $k{=}20$ mean $0.059$, and $k{=}20$ maximum
+$0.500$. The regret column does not fall with the correlation: MB16
+all-deals regret is $0.004$ and fusion regret is $0.008$, against
+$0.005$ and $0.009$ for the solved bellman prune. The loss is the
+ranking and the cluster error. The fraction of decision children
+removed, over all nodes and at the root, is $0.346/0.382$ on MB12 and
+$0.286/0.217$ on MB16, against $0.433/0.475$ and $0.384/0.510$ for the
+solved prune. The deeper tree is where a one- or two-ply bound, or a
+double-dummy indicator, stops recognizing dominated moves.
+
+Adding $\mathrm{policyLB}$ returns Spearman $0.952/0.595$ on MB12 and
+$0.951/0.567$ on MB16, with median tightness $1.000$. It is close to
+the solved row and it is not the same row: MB16 fusion Spearman is
+$0.567$ against $0.600$, and the $k{=}20$ maximum is $0.262$ against
+$0.229$. Computing that lower bound walks the whole subtree, so it sits
+outside the solve-free comparison. The open algorithmic problem is a
+lower bound tight enough to recover the bellman prune, computed without
+that walk.
+
+Per-pair times in the two $\mathrm{rbmW}$ reports disagree, as the
+caption of Table~\ref{tab:mb-prune-rest} records, and nothing above
+treats a microsecond figure as a property of the distance. The $k{=}5$
+and $k{=}10$ columns, and the Pearson columns of the earlier reports,
+are likewise left in the source tables. They were not rounded into the
+$k{=}20$ numbers.
+
+
 \section{Related work}
 \label{sec:related}
 
@@ -758,6 +1254,9 @@ Distance has been lifted to rooted unordered trees built from complete
 subtrees \citep{yamada2018emd}. Tree Mover's Distance
 \citep{chuang2022tree} is the nested-transport pseudometric closest to
 Definition~\ref{def:rbmR}; Section~\ref{sec:position} is the comparison.
+Section~\ref{sec:rbmW} specializes the chance cost to Kantorovich $W_1$
+on an explicit probability vector \citep{kantorovich1942} and compares
+a decision node by the Hausdorff distance of its option set.
 Gromov--Wasserstein \citep{memoli2011gromov} is a different construction,
 mentioned so that RBM is not filed under it.
 
@@ -796,6 +1295,17 @@ it is more expensive. They separate at depth three in a checked
 example. Whether they separate on a game someone plays is a question
 about conditions (A)--(C), and on the poker and return-series tests in
 this repository the answer so far is that they mostly do not.
+
+Mini-Bridge is a separate measurement, on a generic trick-taking tree.
+There $\mathrm{rbmR}$ and $\mathrm{rbmH}$ correlate negatively with
+$|\Delta V|$, because a phantom at a chance node grows with total value.
+$\mathrm{rbmW}$ is the distance that turns the correlation positive, and
+$\mathrm{rbmW}$-bellman is the one whose median ratio $|\Delta V|/d$ is
+$1.000$, at the cost of an exact subtree solve. The best solve-free
+prune in that comparison, $\mathrm{rbmW}$-bp-pimc-$d_2$, has Spearman
+$0.841$ on MB12 and $0.587$ on MB16, and fusion Spearman $0.272$ and
+$0.326$. A tight lower bound that does not walk the tree is the open
+algorithmic problem.
 
 \bibliographystyle{plainnat}
 \begin{thebibliography}{30}
@@ -855,6 +1365,11 @@ Andrew Gilpin, Tuomas Sandholm, and Troels~Bjerre S{\o}rensen.
 Michael Johanson, Neil Burch, Richard Valenzano, and Michael Bowling.
 \newblock Evaluating state-space abstractions in extensive-form games.
 \newblock In \emph{Proceedings of AAMAS}, 2013.
+
+\bibitem[Kantorovich(1942)]{kantorovich1942}
+Leonid~V. Kantorovich.
+\newblock On the translocation of masses.
+\newblock \emph{Doklady Akademii Nauk SSSR}, 37(7--8):227--229, 1942.
 
 \bibitem[Kleinberg(2005)]{kleinberg2005nearly}
 Robert Kleinberg.
@@ -923,10 +1438,17 @@ Martin Zinkevich, Michael Johanson, Michael Bowling, and Carmelo Piccione.
 \label{app:lean}
 
 The development in \texttt{lean/} is Lean~4.35.0 with Mathlib pinned by
-\texttt{lake-manifest.json}. \texttt{lean/axioms.txt} records that the
-theorems depend on \texttt{propext}, \texttt{Classical.choice}, and
-\texttt{Quot.sound}, and on nothing else. There are no \texttt{sorry}s.
-The names used in the body are:
+\texttt{lake-manifest.json}. Thirteen modules live under
+\texttt{lean/RBM/}. \texttt{lean/axioms.txt} records 83 theorems of the
+repaired distance. \texttt{lean/axioms-hausdorff.txt} records 29
+theorems of $\mathrm{rbmH}$, and \texttt{lean/axioms-wasserstein.txt}
+records 48 theorems of $\mathrm{rbmW}$. Each recorded theorem depends
+on \texttt{propext}, \texttt{Classical.choice}, and
+\texttt{Quot.sound}. \texttt{RBM/Hausdorff.lean} declares 41 theorems
+and \texttt{RBM/Wasserstein.lean} declares 66. The earlier modules
+declare 91, so the library declares 198 theorems. There are no
+\texttt{sorry}s. The names used in the body for the repaired distance
+are:
 
 \begin{center}
 \small
@@ -949,6 +1471,35 @@ $\mathrm{rbmR}$ merge bound fails off that scope & \texttt{rbmR\_merge\_bound\_f
 Flat trees equal $n\cdot\mathrm{EMD}$ & \texttt{rbm\_flat\_eq\_n\_emd} \\
 Depth-two separation & \texttt{emd\_blind\_rbm\_separates} \\
 Depth-three separation, values $4$ and $2$ & \texttt{depth3\_separation}, \texttt{val\_U1}, \texttt{val\_U2} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+
+The node-labeled names used in Section~\ref{sec:labeled} are:
+
+\begin{center}
+\small
+\begin{tabular}{ll}
+\toprule
+Statement & Lean \\
+\midrule
+$\mathrm{rbmH}$ is a pseudometric & \texttt{rbmH\_pseudometric} \\
+Decision copies are free; $\mathrm{rbmR}$ charges $k$ & \texttt{rbmH\_vs\_rbmR\_dup} \\
+$\mathrm{rbmH}$ values are $1$-Lipschitz & \texttt{rbmH\_val\_lip} \\
+Cluster radius $\varepsilon$ costs $\varepsilon$, and $2\varepsilon$ across the cluster & \texttt{rbmH\_abstraction\_value\_error} \\
+Depth-three separation, values $4$ and $2$, distance $\ge 4$ & \texttt{depth3\_separation\_rbmH} \\
+$W_1$ triangle by discrete gluing & \texttt{w1\_triangle} \\
+Every pair is $W_1$ of the Dirac lifts & \texttt{rbmW\_eq\_WL} \\
+Non-chance pairs are Hausdorff on option sets & \texttt{rbmW\_eq\_HL} \\
+$\mathrm{rbmW}$ is a pseudometric on valid trees & \texttt{rbmW\_pseudometric} \\
+$\mathrm{rbmW}$ values are $1$-Lipschitz & \texttt{rbmW\_val\_lip} \\
+An $\varepsilon$-cover loses at most $\varepsilon$ & \texttt{rbmW\_abstraction\_value\_error} \\
+A constant-leaf tree collapses to that leaf & \texttt{rbmW\_sure\_val\_collapse} \\
+Duplicating a decision child costs $0$ & \texttt{rbmW\_max\_dup\_zero} \\
+Splitting a chance atom costs $0$ & \texttt{rbmW\_chance\_split\_zero} \\
+Strict bound pruning preserves the node value & \texttt{rbmW\_boundprune\_sound} \\
+Depth-three separation, values $1$ and $0$, distance $\ge 1$ & \texttt{depth3\_separation\_rbmW} \\
 \bottomrule
 \end{tabular}
 \end{center}
